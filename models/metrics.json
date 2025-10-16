@@ -1,0 +1,9 @@
+{
+  "poly_degree": 1,
+  "test_size": 0.2,
+  "mae": 2.9056,
+  "rmse": 3.5143,
+  "r2": 0.8742,
+  "n_train": 40,
+  "n_test": 10
+}

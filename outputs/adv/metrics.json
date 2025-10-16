@@ -1,0 +1,13 @@
+{
+  "model_type": "poly",
+  "degree": 2,
+  "alpha": 1.0,
+  "test_size": 0.2,
+  "kfold": 5,
+  "test_mae": 2.9895,
+  "test_rmse": 3.8755,
+  "test_r2": 0.847,
+  "cv_mae": 3.2535,
+  "cv_rmse": 3.9698,
+  "cv_r2": 0.8932
+}
