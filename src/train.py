@@ -20,15 +20,12 @@ def load_data(path):
 
 def build_model(poly_degree=1):
     if poly_degree <= 1:
-        model = Pipeline([
-            ("reg", LinearRegression())
-        ])
+        return Pipeline([("reg", LinearRegression())])
     else:
-        model = Pipeline([
+        return Pipeline([
             ("poly", PolynomialFeatures(degree=poly_degree, include_bias=False)),
             ("reg", LinearRegression())
         ])
-    return model
 
 def main():
     parser = argparse.ArgumentParser(description="Huấn luyện mô hình dự đoán điểm thi từ giờ học")
@@ -40,6 +37,9 @@ def main():
     args = parser.parse_args()
 
     X, y = load_data(args.data)
+
+    y = y / 10.0
+
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=args.test_size, random_state=args.random_state
     )
@@ -47,20 +47,19 @@ def main():
     model = build_model(poly_degree=args.poly)
     model.fit(X_train, y_train)
 
-    # Đánh giá
     y_pred = model.predict(X_test)
     mae = mean_absolute_error(y_test, y_pred)
     try:
-        rmse = mean_squared_error(y_test, y_pred, squared=False)  # sklearn mới
+        rmse = mean_squared_error(y_test, y_pred, squared=False)
     except TypeError:
-        rmse = np.sqrt(mean_squared_error(y_test, y_pred))        # fallback sklearn cũ
+        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
     r2 = r2_score(y_test, y_pred)
 
-    # Lưu mô hình
     os.makedirs(os.path.dirname(args.model), exist_ok=True)
     joblib.dump(model, args.model)
 
     metrics = {
+        "scale": "0-10",
         "poly_degree": args.poly,
         "test_size": args.test_size,
         "mae": round(float(mae), 4),

@@ -5,13 +5,7 @@ import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split, KFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
-from sklearn.linear_model import (
-    LinearRegression,   # Hồi quy tuyến tính OLS: tối thiểu tổng bình phương sai số
-    Ridge,              # Regularization L2: thêm phạt ||w||_2^2 để giảm overfit
-    Lasso,              # Regularization L1: thêm phạt ||w||_1 giúp "chọn đặc trưng" (nhiều w = 0)
-    HuberRegressor,     # Robust: ít bị outlier kéo lệch, loss "lai" giữa L2 và L1
-    RANSACRegressor     # Robust mạnh: lặp ngẫu nhiên, fit trên inliers, bỏ qua outliers
-)
+from sklearn.linear_model import LinearRegression, Ridge, Lasso, HuberRegressor, RANSACRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import scipy.stats as stats
 import joblib
@@ -24,23 +18,16 @@ def load_csv(path):
     if target is None: raise ValueError("Thiếu cột 'score' hoặc 'scores'")
     return df[["hours", target]].rename(columns={target: "score"})
 
-def build_pipeline(model_type: str = "poly", degree: int = 2, alpha: float = 1.0) -> Pipeline:
-    """
-    Trả về Pipeline sklearn tương ứng:
-      - linear  : chỉ LinearRegression (OLS) trên đặc trưng gốc h
-      - poly    : PolynomialFeatures(h^2, h^3,...) + chuẩn hóa + LinearRegression
-      - ridge   : (tuỳ degree) + chuẩn hóa + Ridge(alpha)  (L2)
-      - lasso   : (tuỳ degree) + chuẩn hóa + Lasso(alpha)  (L1)
-      - huber   : chuẩn hóa + Huber (robust với outlier)
-      - ransac  : chuẩn hóa + RANSAC(LinearRegression) (robust mạnh)
-    """
+def build_pipeline(model_type="poly", degree=2, alpha=1.0):
     mt = model_type.lower()
     if mt == "linear":
         return Pipeline([("reg", LinearRegression())])
     if mt == "poly":
-        return Pipeline([("poly", PolynomialFeatures(degree=degree, include_bias=False)),
-                         ("scaler", StandardScaler()),
-                         ("reg", LinearRegression())])
+        return Pipeline([
+            ("poly", PolynomialFeatures(degree=degree, include_bias=False)),
+            ("scaler", StandardScaler()),
+            ("reg", LinearRegression())
+        ])
     if mt == "ridge":
         steps = []
         if degree > 1: steps.append(("poly", PolynomialFeatures(degree=degree, include_bias=False)))
@@ -89,8 +76,7 @@ def compute_prediction_bands(pipeline, X_train, y_train, X_grid, conf=0.95):
     Wg = np.c_[np.ones(len(Zg)), Zg]
     yhat = Wg @ w
     h = np.sum(Wg @ XtX_inv * Wg, axis=1)
-    from scipy.stats import t
-    tval = t.ppf(0.975, df=max(n-p, 1))
+    tval = stats.t.ppf(0.975, df=max(n-p, 1))
     se_pred = np.sqrt(s2 * (1 + h))
     pi_low, pi_high = yhat - tval*se_pred, yhat + tval*se_pred
     return dict(y_hat=yhat, pi_low=pi_low, pi_high=pi_high)
@@ -125,8 +111,10 @@ def main():
     df = load_csv(args.data)
     X = df[["hours"]].values.astype(float)
     y = df["score"].values.astype(float)
+    y = y / 10.0
 
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=args.test_size, random_state=args.random_state)
+
     pipe = build_pipeline(args.model_type, args.degree, args.alpha)
     pipe.fit(Xtr, ytr)
 
@@ -146,19 +134,18 @@ def main():
         grid = np.linspace(X.min(), X.max(), 100).reshape(-1,1)
         bands = compute_prediction_bands(pipe, Xtr, ytr, grid)
         if bands:
-            import matplotlib.pyplot as plt
             plt.figure()
+            order = np.argsort(grid.flatten()); g = grid.flatten()[order]
             plt.scatter(X, y, alpha=0.6, label="Data")
-            order = np.argsort(grid.flatten())
-            g = grid.flatten()[order]
             plt.plot(g, bands["y_hat"][order], label="Fit", linewidth=2)
             plt.fill_between(g, bands["pi_low"][order], bands["pi_high"][order], alpha=0.2, label="95% PI")
-            plt.xlabel("Hours"); plt.ylabel("Score"); plt.legend()
+            plt.xlabel("Hours"); plt.ylabel("Score (0–10)"); plt.legend()
             plt.savefig(os.path.join(args.outdir, "fit_with_PI.png"), bbox_inches="tight", dpi=150)
             plt.close()
 
     joblib.dump(pipe, args.model)
     metrics = {
+        "scale": "0-10",
         "model_type": args.model_type, "degree": args.degree, "alpha": args.alpha,
         "test_size": args.test_size, "kfold": args.kfold,
         "test_mae": round(float(mae),4), "test_rmse": round(float(rmse),4), "test_r2": round(float(r2),4),
@@ -167,7 +154,7 @@ def main():
     with open(os.path.join(args.outdir, "metrics.json"), "w", encoding="utf-8") as f:
         json.dump(metrics, f, ensure_ascii=False, indent=2)
 
-    print("ĐÃ TRAIN XONG (nâng cấp)!")
+    print("ĐÃ TRAIN XONG!")
     print("Model:", args.model)
     print("Outputs:", os.path.abspath(args.outdir))
     print("Metrics:", json.dumps(metrics, ensure_ascii=False))
